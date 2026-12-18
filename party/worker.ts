@@ -1,6 +1,9 @@
 import { routePartykitRequest, Server, type Connection, type ConnectionContext, type WSMessage } from 'partyserver';
+import { ClientCommandType, GameEventType } from '../shared/domain';
+import type { SocketSession } from './room/ports';
 import { GameRoom } from './room/game-room';
 import {
+  CLIENT_VERSION_QUERY_PARAM,
   DurableObjectOutbox,
   HttpTelemetryTransport,
   extractClientInfo,
@@ -34,9 +37,14 @@ const ALARM_CHANNELS = {
 } as const;
 /** RFC 6455 close code for a data type the endpoint cannot accept. */
 const UNSUPPORTED_DATA_CLOSE_CODE = 1003;
+const AUDIO_SOCKET_CHECK_MS = 60_000;
+const MAX_VERSION_LENGTH = 64;
 
 /** Cloudflare transport and storage adapter for the game server. */
 export class Main extends Server<Env> {
+  static options = { hibernate: true };
+  private readonly closing = new Set<WebSocket>();
+  private audioTimer?: ReturnType<typeof setInterval>;
   private gameServer!: GameRoom;
   private outbox: DurableObjectOutbox | null = null;
   private resultOutbox: MatchResultOutbox | null = null;
@@ -44,6 +52,10 @@ export class Main extends Server<Env> {
 
   async onStart(): Promise<void> {
     const storage = this.ctx.storage;
+    this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(
+      JSON.stringify({ type: ClientCommandType.PING }),
+      JSON.stringify({ type: GameEventType.PONG }),
+    ));
     this.alarms = new AlarmMultiplexer(storage);
     const gameAlarm = this.alarms.channel(ALARM_CHANNELS.GAME);
 
@@ -57,7 +69,8 @@ export class Main extends Server<Env> {
           deleteAlarm: () => gameAlarm.deleteAlarm(),
         },
         broadcast: (message, without) => this.broadcast(message, without),
-        getConnections: () => this.getConnections(),
+        getConnections: () => this.roomSockets(),
+        retainAudio: needed => this.retainAudio(needed),
       },
       undefined,
       this.createTelemetry(),
@@ -65,6 +78,35 @@ export class Main extends Server<Env> {
     );
     await this.gameServer.onStart();
     await this.resultOutbox?.resume();
+  }
+
+  // A close can itself wake the room. PartyServer lists only OPEN sockets, so include
+  // the closing socket through startup to run the usual disconnect debounce exactly once.
+  async webSocketClose(ws: WebSocket, code: number, reason: string, clean: boolean): Promise<void> {
+    this.closing.add(ws);
+    try {
+      await super.webSocketClose(ws, code, reason, clean);
+    } finally {
+      this.closing.delete(ws);
+    }
+  }
+
+  private *roomSockets(): Iterable<Connection<SocketSession>> {
+    yield* this.getConnections<SocketSession>();
+    // super.webSocketClose wraps the socket with the PartyServer attachment before onStart.
+    for (const ws of this.closing) {
+      if (ws.readyState !== WebSocket.OPEN) yield ws as Connection<SocketSession>;
+    }
+  }
+
+  /** A pending timer prevents eviction of volatile uploads until their owners leave. */
+  private retainAudio(needed: boolean): void {
+    if (!needed) {
+      if (this.audioTimer !== undefined) clearInterval(this.audioTimer);
+      this.audioTimer = undefined;
+    } else {
+      this.audioTimer ??= setInterval(() => this.retainAudio(this.ctx.getWebSockets().length > 0), AUDIO_SOCKET_CHECK_MS);
+    }
   }
 
   private createTournamentServices(): TournamentMatchServices {
@@ -95,11 +137,11 @@ export class Main extends Server<Env> {
     });
   }
 
-  onConnect(connection: Connection, ctx: ConnectionContext): void {
+  onConnect(connection: Connection<SocketSession>, ctx: ConnectionContext): void {
     this.gameServer.onConnect(connection, extractClientInfo(ctx.request));
   }
 
-  onMessage(connection: Connection, message: WSMessage): void {
+  onMessage(connection: Connection<SocketSession>, message: WSMessage): void {
     if (typeof message !== 'string') {
       this.gameServer.onInvalidFrame(connection);
       connection.close(UNSUPPORTED_DATA_CLOSE_CODE, 'Text messages required');
@@ -108,7 +150,7 @@ export class Main extends Server<Env> {
     this.gameServer.onMessage(message, connection);
   }
 
-  onClose(connection: Connection, code: number, reason: string, wasClean: boolean): void {
+  onClose(connection: Connection<SocketSession>, code: number, reason: string, wasClean: boolean): void {
     this.gameServer.onClose(connection, { code, reason, wasClean });
   }
 
@@ -135,8 +177,15 @@ export default {
     // Preserve room availability URLs used by previously deployed clients.
     if (url.pathname.startsWith('/party/')) {
       url.pathname = url.pathname.replace('/party/', '/parties/main/');
-      request = new Request(url, request);
     }
+    if (request.headers.get('Upgrade')?.toLowerCase() === 'websocket') {
+      // PartyServer stores the URL in the bounded attachment. Let it mint a unique socket id
+      // rather than accepting a duplicate _pk from a tab that is still connected.
+      const version = url.searchParams.get(CLIENT_VERSION_QUERY_PARAM);
+      url.search = '';
+      if (version && version.length <= MAX_VERSION_LENGTH) url.searchParams.set(CLIENT_VERSION_QUERY_PARAM, version);
+    }
+    if (url.href !== request.url) request = new Request(url, request);
     return (await routePartykitRequest(request, env)) ?? new Response('Not found', { status: 404 });
   },
 } satisfies ExportedHandler<Env>;

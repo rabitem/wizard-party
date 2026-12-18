@@ -3,6 +3,7 @@
  * that round-trips through JSON like a real store, recorded alarm channels and connections that
  * keep a wire log. Not part of the worker.
  */
+import type { SocketSession } from '../room/ports';
 import type * as Party from '../runtime';
 import { GameEventType, type IGameState } from '../../shared/domain';
 import type { AlarmChannel } from '../utils/alarm-multiplexer';
@@ -71,6 +72,12 @@ export interface ConnectionTransport {
 }
 
 export class TestConnection implements Party.Connection {
+  state: SocketSession | null = null;
+
+  setState(state: SocketSession): void {
+    this.state = structuredClone(state);
+  }
+
   /** The wire log: every frame the room sent this connection. */
   readonly sent: { at: number; message: WireMessage }[] = [];
   closed: { code?: number; reason?: string } | null = null;

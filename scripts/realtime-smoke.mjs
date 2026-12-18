@@ -37,6 +37,7 @@ async function connect(name, persistentId = newPersistentId(), joinFields = {}, 
   socket.addEventListener('message', ({ data }) => {
     const event = JSON.parse(data);
     if (event.type === 'ERROR') client.errors.push(event.message);
+    if (event.type === 'PONG') client.pong = event;
     if (event.type === 'SESSION') client.session = event;
     if (event.type === 'GAME_STATE') {
       client.state = event.state;
@@ -99,6 +100,13 @@ async function protocolTwoSeats() {
   await until(() => dana.session !== null, 'Protocol-2 seat receives its session');
   assert.equal(dana.session.playerId, dana.playerId, 'SESSION names the seat');
   assert.notEqual(dana.playerId, dana.persistentId, 'Protocol-2 seat ids are not browser ids');
+
+  dana.socket.send(JSON.stringify({ type: 'PING' }));
+  await until(() => dana.pong, 'bare heartbeat answered');
+  assert.deepEqual(dana.pong, { type: 'PONG' }, 'the runtime answers without waking the game');
+  const requestId = randomUUID();
+  dana.socket.send(JSON.stringify({ type: 'PING', requestId }));
+  await until(() => dana.pong?.requestId === requestId, 'older clients still get their correlated reply');
 
   for (const proof of [dana.persistentId, dana.playerId]) {
     const refusal = await refusedJoin(
@@ -168,7 +176,7 @@ try {
   process.stdout.write(`${JSON.stringify({ status: 'passed', base, room, checks: [
     'health', 'CORS', 'legacy HTTP routing', 'three WebSocket clients', 'bot add/remove',
     'retry-safe start', 'private hands', 'reconnect', 'room status',
-    'tournament room gate', 'protocol-2 seat tokens',
+    'tournament room gate', 'protocol-2 seat tokens', 'automatic and correlated heartbeats',
   ] }, null, 2)}\n`);
 } finally {
   for (const client of clients) {

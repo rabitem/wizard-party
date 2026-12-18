@@ -61,9 +61,8 @@ function legacyGameState(stored: LegacyPersistedState): IGameState | null {
 }
 
 /**
- * Restore policy after a restart: no socket survived it, so every human is disconnected until
- * their client rejoins. Bots never had a socket and stay connected (with their difficulty, which
- * the domain deserializer keeps). A game saved as phase PAUSED comes back in its real phase with
+ * Start disconnected. GameRoom reattaches any surviving sockets before applying restart recovery.
+ * Bots stay connected with their difficulty. A game saved as phase PAUSED comes back in its real phase with
  * its pause (Game.fromJSON); a ROUND_END saved before its start was recorded waits from now.
  */
 function restoreGame(roomId: string, gameState: IGameState): Game {

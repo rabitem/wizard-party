@@ -155,7 +155,38 @@ describe('GameSession', () => {
     sockets[0].receive({ type: GameEventType.GAME_STATE, yourPlayerId: 'p_1', state: LOBBY_STATE });
 
     session.wake();
-    expect(sockets[0].types().at(-1)).toBe('PING');
+    expect(sockets[0].sent.at(-1)).toEqual({ type: 'PING' });
+  });
+
+  it.each([
+    ['LOBBY', 15], ['GAME_END', 5],
+  ] as const)('releases a quiet hidden %s and rejoins with its token when shown', (phase, minutes) => {
+    const { session, sockets, connect, join } = setupSession();
+    connect();
+    join(sockets[0], { state: { ...LOBBY_STATE, phase } });
+    grantSeat(sockets[0], 'resume-seat');
+    const hiddenSince = Date.now();
+    vi.advanceTimersByTime(minutes * 60_000 - 1);
+    session.checkBackground(hiddenSince);
+    expect(sockets[0].closed).toBe(false);
+    vi.advanceTimersByTime(1);
+    session.checkBackground(hiddenSince);
+    expect(sockets[0].closed).toBe(true);
+    session.resume();
+    sockets[1].open();
+    expect(sockets[1].sent[0]).toMatchObject({ type: 'JOIN_GAME', sessionToken: 'resume-seat' });
+  });
+
+  it.each([
+    ['room-1', 'BIDDING'], ['t-abcdefghjkmnpq', 'LOBBY'],
+  ])('keeps %s in %s connected in the background', (roomId, phase) => {
+    const { session, sockets, connect, join } = setupSession();
+    connect(roomId);
+    join(sockets[0], { state: { ...LOBBY_STATE, phase } });
+    const hiddenSince = Date.now();
+    vi.advanceTimersByTime(60 * 60_000);
+    session.checkBackground(hiddenSince);
+    expect(sockets[0].closed).toBe(false);
   });
 
   it('should settle commands by acknowledgement or refusal, and never resend a settled one', () => {

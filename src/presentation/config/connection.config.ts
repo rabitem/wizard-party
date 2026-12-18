@@ -53,6 +53,12 @@ export const CONNECTION_LIVENESS = {
   CHECK_INTERVAL_MS: 5_000,
 } as const;
 
+/** Quiet, hidden casual tables can release their socket until the player returns. */
+export const BACKGROUND_IDLE_MS = {
+  LOBBY: 15 * 60_000,
+  GAME_END: 5 * 60_000,
+} as const;
+
 export const COMMAND_OUTBOX = {
   /** Unsettled commands kept for a resend after a reconnect (oldest dropped first). */
   MAX_SIZE: 20,

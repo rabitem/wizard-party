@@ -4,6 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ClientCommandType, GameEventType, GamePhase, ProtocolErrorCode, type IGameState } from '../../shared/domain';
+import { GameRoom } from './game-room';
 import { COMMAND_RATE_LIMITS } from '../config/command-rate-limits.config';
 import { PERSISTED_STATE_KEY, type PersistedState } from '../utils/types';
 import {
@@ -39,6 +40,58 @@ describe('GameRoom protocol: commands', () => {
     harness = await RoomHarness.create(config);
     return harness;
   }
+
+  it('keeps seats and protocol across a wake without granting an unjoined socket a hand', async () => {
+    const h = await room();
+    const host = h.join('Alice', 'alice01');
+    const guest = h.join('Bob', 'bob0001', { protocolVersion: null });
+    const waiting = h.connect();
+    const seat = lastSnapshot(host).yourPlayerId;
+    const token = host.session()!.sessionToken;
+    h.dispose();
+    const awake = new GameRoom(h.room);
+    await awake.onStart();
+    try {
+      host.clear();
+      guest.clear();
+      awake.onMessage(JSON.stringify({ type: ClientCommandType.ADD_BOT, requestId: 'after-wake' }), host);
+      expect(host.ofType(GameEventType.COMMAND_ACK)).toMatchObject([{ requestId: 'after-wake' }]);
+      expect(lastSnapshot(host).yourPlayerId).toBe(seat);
+      expect(JSON.stringify(host.state)).not.toContain(token);
+      expect(lastSnapshot(guest).state.players.every(player => player.isConnected)).toBe(true);
+      expect(lastSnapshot(guest).state.players).toHaveLength(3);
+      awake.onMessage(JSON.stringify({ type: ClientCommandType.REQUEST_STATE }), waiting);
+      expect(waiting.ofType(GameEventType.GAME_STATE)).toEqual([]);
+      expect(waiting.ofType(GameEventType.PONG)).toHaveLength(1);
+    } finally {
+      awake.dispose();
+    }
+  });
+
+  it('wakes a dealt table with the same private hands, deadline and no false pause', async () => {
+    const h = await room();
+    const host = h.join('Alice', 'alice01');
+    const guest = h.join('Bob', 'bob0001');
+    h.join('Carol', 'carol01');
+    h.send(host, { type: ClientCommandType.START_GAME });
+    const before = lastSnapshot(guest);
+    expect(before.state.phase).not.toBe(GamePhase.LOBBY);
+    const deadline = h.storage.alarm;
+    h.dispose();
+    const awake = new GameRoom(h.room);
+    await awake.onStart();
+    try {
+      guest.clear();
+      awake.onMessage(JSON.stringify({ type: ClientCommandType.REQUEST_STATE }), guest);
+      const after = lastSnapshot(guest);
+      expect(after.state.pauseState).toBeNull();
+      expect(after.state.players).toEqual(before.state.players);
+      expect(after.stateVersion).toBe(before.stateVersion);
+      expect(h.storage.alarm).toBe(deadline);
+    } finally {
+      awake.dispose();
+    }
+  });
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -261,6 +314,7 @@ describe('GameRoom protocol: commands', () => {
       expect(lastSnapshot(legacy)).toMatchObject({ sharedCustomSounds: [expect.objectContaining({ id: 'shared-1' })] });
 
       expect(JSON.stringify(Array.from(h.storage.data.values()))).not.toContain('data:audio');
+      expect(JSON.stringify(alice.state)).not.toContain('data:audio');
     });
 
     it('serves a mixed table: a protocol-1 and a protocol-2 player play a game together, each in their own dialect', async () => {

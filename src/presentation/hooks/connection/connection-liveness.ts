@@ -1,4 +1,16 @@
-import { CONNECTION_LIVENESS } from '@/presentation/config/connection.config';
+import { GamePhase } from '@shared/domain';
+import { isTournamentRoomCode } from '@shared/domain/tournament';
+import { BACKGROUND_IDLE_MS, CONNECTION_LIVENESS } from '@/presentation/config/connection.config';
+import type { WireEvent } from './session-trace';
+
+/** Only a confirmed snapshot from a casual lobby or results screen allows background suspension. */
+export function backgroundTimeout(event: WireEvent, roomId: string | null): number | null {
+  if (!roomId || isTournamentRoomCode(roomId) || event.tournamentMatch) return null;
+  const phase = (event.state as { phase?: unknown } | undefined)?.phase;
+  if (phase === GamePhase.LOBBY) return BACKGROUND_IDLE_MS.LOBBY;
+  if (phase === GamePhase.GAME_END) return BACKGROUND_IDLE_MS.GAME_END;
+  return null;
+}
 
 /**
  * Detects "zombie" sockets: connections the network or the OS dropped without the browser ever
