@@ -10,6 +10,7 @@ export interface WakeableSession {
   wake(): void;
   /** Periodic check of a quiet line. */
   checkLiveness(): void;
+  checkBackground(hiddenSince: number): void;
   /** The page is going away. */
   unload(): void;
   /** The owning component mounted (again). */
@@ -26,10 +27,15 @@ export interface WakeableSession {
 export function useSessionWakeups(session: WakeableSession): void {
   useEffect(() => {
     session.resume();
+    let hiddenSince = Date.now();
     const wakeIfVisible = () => {
-      if (document.visibilityState === 'visible') session.wake();
+      if (document.visibilityState !== 'visible') {
+        hiddenSince = Date.now();
+        return;
+      }
+      session.resume();
+      session.wake();
     };
-    const wake = () => session.wake();
     // pagehide (not beforeunload, which a page may cancel) also covers the back/forward cache.
     const unload = () => session.unload();
     const restore = () => {
@@ -38,16 +44,17 @@ export function useSessionWakeups(session: WakeableSession): void {
     };
     const interval = setInterval(() => {
       if (document.visibilityState === 'visible') session.checkLiveness();
+      else session.checkBackground(hiddenSince);
     }, CONNECTION_LIVENESS.CHECK_INTERVAL_MS);
     document.addEventListener('visibilitychange', wakeIfVisible);
     window.addEventListener('pageshow', restore);
-    window.addEventListener('online', wake);
+    window.addEventListener('online', wakeIfVisible);
     window.addEventListener('pagehide', unload);
     return () => {
       clearInterval(interval);
       document.removeEventListener('visibilitychange', wakeIfVisible);
       window.removeEventListener('pageshow', restore);
-      window.removeEventListener('online', wake);
+      window.removeEventListener('online', wakeIfVisible);
       window.removeEventListener('pagehide', unload);
       session.suspend();
     };

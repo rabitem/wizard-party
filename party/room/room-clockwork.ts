@@ -283,7 +283,7 @@ export class RoomClockwork {
   }
 
   /**
-   * After a restart no socket survived: a running game waits for its humans to come back, and a
+   * After socket restoration a running game waits for any missing humans to come back, and a
    * lobby keeps their seats for the reconnect window (like any lobby drop), so a human who never
    * returns is freed by the grace alarm instead of keeping the table from starting. Match rooms
    * keep their own rule for members restored without a connection (no-shows at the start).

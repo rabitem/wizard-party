@@ -24,8 +24,9 @@ hosts:
   party/test-support/room-harness.ts           vitest fake timers (RoomHarness)
 ```
 
-`GameRoom` depends only on its ports. A connection is `{ id, send, close? }`, storage is `get` and
-`put` plus the one durable alarm (`setAlarm`, `deleteAlarm`), and timers are `setTimeout` and
+`GameRoom` depends only on its ports. A connection has an id, `send`, an optional `close` and
+an optional server-side attachment. Storage provides `get`, `put` and one durable alarm
+(`setAlarm`, `deleteAlarm`). Timers are `setTimeout` and
 `clearTimeout`, looked up on every call, so the sandbox's virtual clock and vitest's fake timers
 drive the room. Handlers reach the room through `ServerContext` (`party/utils/types.ts`) and the
 `Party.*` aliases in `party/runtime.ts`; no game code imports a hosting runtime.
@@ -134,9 +135,14 @@ Tournament match rooms pass `advanceRounds: false` to the deadline policy (`Game
 and advance rounds through their own controller; see [Tournament match mode](#tournament-match-mode).
 
 Because every deadline is derived from persisted state, a restart re-arms all of them in `onStart`.
-No socket survives a restart, so `onStart` also recovers the restored game
-(`RoomClockwork.recoverRestoredGame`). A running game pauses for its humans. A casual lobby puts
-its humans in lobby grace, so one who never returns is freed by the grace alarm instead of keeping
+PartyServer hibernation keeps sockets open. Before recovery, `GameRoom` restores each connected
+seat and its protocol from the server-side socket attachment. The attachment contains no seat
+token or audio. A close that wakes a room still gets the disconnect debounce. While a connected
+player shares custom audio or uses a custom trick sound, the worker keeps the room in memory
+because those uploads cannot be restored from storage.
+
+On a cold restart no socket survives. `RoomClockwork.recoverRestoredGame` pauses a running game
+for missing humans. A casual lobby puts missing humans in lobby grace, so one who never returns is freed by the grace alarm instead of keeping
 the table from starting. Match rooms keep their own rule: members restored without a connection
 are no-shows at the start.
 

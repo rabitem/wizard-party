@@ -165,15 +165,56 @@ export class GameRoom {
   async onStart(): Promise<void> {
     await this.telemetry.start();
     this.state.restore(await loadState(this.room, this.state.roomSettings));
+    this.restoreSockets();
     // Settling at the end arms the restored deadlines (grace, pause) and any waiting bot turn.
     this.gate.run(() => this.clockwork.recoverRestoredGame({ graceLobby: !this.tournament.isMatchRoom }));
     await this.tournament.load();
+  }
+
+  /** Only the host can supply surviving sockets. A cold restart still disconnects everyone. */
+  private restoreSockets(): void {
+    const { state } = this;
+    for (const conn of this.room.getConnections()) {
+      const session = conn.state;
+      if (!session) continue;
+      state.activeConnections.set(conn.id, conn);
+      this.connections.open(conn.id, session.client, session.connectedAt);
+      const player = session.playerId && state.game.getPlayer(session.playerId);
+      if (!player || player.isBot || state.hasConnection(player.id)) continue;
+      player.isConnected = true;
+      state.connectionToPlayer.set(conn.id, player.id);
+      if (session.protocolVersion !== undefined) state.connectionProtocols.set(conn.id, session.protocolVersion);
+      this.connections.attachPlayer(conn.id, player.id);
+    }
+  }
+
+  /** Refresh or revoke attachments with the same commit that changes seat ownership. */
+  private checkpointSockets(): void {
+    for (const conn of this.room.getConnections()) {
+      const session = conn.state;
+      if (!session) continue;
+      const playerId = this.state.playerOf(conn.id);
+      const protocolVersion = this.state.connectionProtocols.get(conn.id);
+      if (session.playerId !== playerId || session.protocolVersion !== protocolVersion) {
+        conn.setState?.({ ...session, playerId, protocolVersion });
+      }
+    }
+    this.retainLiveAudio();
+  }
+
+  private retainLiveAudio(): void {
+    this.room.retainAudio?.(this.state.game.players.some(player => {
+      if (!this.state.hasConnection(player.id)) return false;
+      const sounds = this.state.playerSoundPreferences.get(player.id);
+      return !!(sounds?.customTrickWinAudio || sounds?.customTrickWinAudios?.length || sounds?.sharedCustomSounds?.length);
+    }));
   }
 
   /** `client` is extracted from the upgrade request by the hosting adapter (see worker.ts). */
   onConnect(conn: Party.Connection, client: TelemetryClientInfo = UNKNOWN_CLIENT_INFO): void {
     this.state.activeConnections.set(conn.id, conn);
     const session = this.connections.open(conn.id, client, Date.now());
+    conn.setState?.({ client, connectedAt: session.connectedAt });
     this.telemetry.withCause({ source: 'player', commandType: ServerTrigger.CONNECT, senderKey: conn.id }, () =>
       this.telemetry.record(clientConnectedFact(session), this.state.game)
     );
@@ -208,6 +249,7 @@ export class GameRoom {
 
     if (!playerId) return;
     state.connectionToPlayer.delete(conn.id);
+    this.retainLiveAudio();
     // Another socket of the seat is still open (a second tab, a reconnect that won the race).
     if (state.hasConnection(playerId)) return;
     this.clockwork.scheduleDisconnect(playerId);
@@ -275,6 +317,7 @@ export class GameRoom {
   /** Issues the storage write synchronously; the commit gate sends only after this call. */
   private persist(): void {
     const { state } = this;
+    this.checkpointSockets();
     void saveState({
       room: this.room,
       game: state.game,

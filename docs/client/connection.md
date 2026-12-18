@@ -144,7 +144,15 @@ periodic liveness check while the page is visible (`CONNECTION_LIVENESS.CHECK_IN
 session's `suspend` and `resume` make React's strict-mode effect rehearsal reconnect instead of
 staying down.
 
+A hidden tab suspends a quiet casual lobby or results screen after the corresponding
+`BACKGROUND_IDLE_MS` interval. Incoming traffic restarts the wait. Running games, tournaments
+and unsettled commands keep the connection. Returning to the tab rejoins with the stored token
+under the usual seat expiry rules.
+
 ## Liveness
+
+The protocol 2 probe carries no request id. The runtime can answer it without waking the room.
+The client accepts both a bare PONG and the timestamped response from an older worker.
 
 `ConnectionLiveness` probes a socket that claims to be open. The probe is `PING` (answered with
 `PONG`, no snapshot) for servers that announced protocol 2 and `REQUEST_STATE` for older ones. A

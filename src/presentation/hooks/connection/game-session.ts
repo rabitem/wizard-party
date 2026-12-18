@@ -12,7 +12,7 @@ import type { ConnectionStatus } from '@/presentation/types';
 
 import { CommandOutbox, type CommandOutcome } from './command-outbox';
 import { CLIENT_CLOSE_REASON } from './connection-telemetry';
-import { ConnectionLiveness } from './connection-liveness';
+import { backgroundTimeout, ConnectionLiveness } from './connection-liveness';
 import {
   SILENT_SESSION_LISTENER,
   type ConnectParams,
@@ -44,6 +44,7 @@ export class GameSession {
   private listener: GameSessionListener = SILENT_SESSION_LISTENER;
   private params: ConnectParams | null = null;
   private statusValue: ConnectionStatus = 'idle';
+  private backgroundTimeout: number | null = null;
   private lastMessageAt = 0;
   private playerId: string | null = null;
   private serverProtocol = LEGACY_PROTOCOL_VERSION;
@@ -116,6 +117,12 @@ export class GameSession {
       return;
     }
     this.liveness.check(true);
+  }
+
+  /** A hidden tab must never abandon a running match, an unanswered join or a queued move. */
+  checkBackground(hiddenSince: number): void {
+    if (this.suspended || !this.line.isOpen || !this.backgroundTimeout || this.outbox.size) return;
+    if (Date.now() - Math.max(hiddenSince, this.lastMessageAt) >= this.backgroundTimeout) this.suspend();
   }
 
   /** Periodic check: probes a quiet line and drops commands nothing will settle any more. */
@@ -196,6 +203,7 @@ export class GameSession {
     const params = this.params;
     if (!params) return;
     if (this.line.retire()) this.deps.telemetry.replaced(previousRoomId, params.roomId);
+    this.backgroundTimeout = null;
     this.snapshotOrder.reset();
     // Until this socket's SESSION arrives, assume a server that only knows the legacy protocol.
     this.serverProtocol = LEGACY_PROTOCOL_VERSION;
@@ -265,6 +273,7 @@ export class GameSession {
         // A snapshot older than the one applied would roll the table back.
         if (!this.snapshotOrder.accept(event.stateVersion)) return false;
         if (typeof event.yourPlayerId === 'string') this.playerId = event.yourPlayerId;
+        this.backgroundTimeout = backgroundTimeout(event, this.roomId);
         // Only an answered join proves the line: a socket that opens and closes again keeps backing off.
         this.policy.confirmed();
         return true;

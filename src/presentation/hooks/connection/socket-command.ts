@@ -33,7 +33,9 @@ export function withRequestId<T extends object>(command: T): T & { requestId: st
 export function sendSocketCommand(socket: SendableSocket | null | undefined, command: object): boolean {
   if (!socket || socket.readyState !== SOCKET_OPEN) return false;
   try {
-    socket.send(JSON.stringify(withRequestId(command)));
+    // A bare probe is stateless. Its exact bytes let Cloudflare answer without waking the room.
+    const probe = 'type' in command && command.type === ClientCommandType.PING;
+    socket.send(JSON.stringify(probe ? command : withRequestId(command)));
     return true;
   } catch (error) {
     console.warn('[Connection] Socket send failed; command will be retried if queued', error);

@@ -136,7 +136,9 @@ rule by seat, trump suits) with typed errors; the decoder only keeps garbage out
   `COMMAND_ACK { requestId, stateVersion }` (protocol-2 connections only; a resend of an applied
   command is acknowledged again). The client's outbox stops resending it then
   ([../client/connection.md](../client/connection.md)).
-- `PING` is answered with `PONG { requestId }` on any connection, joined or not. `REQUEST_STATE`
+- Cloudflare answers the exact frame `{"type":"PING"}` with `{"type":"PONG"}` without waking the
+  room or applying a command budget. A probe carrying a request id still goes through the room
+  and receives a timestamped `PONG` with that id on any connection. `REQUEST_STATE`
   from a connection whose join failed is also answered with `PONG`, so a liveness check never loops
   on a socket that has no state to sync.
 - Close codes the server uses to end a connection on purpose. The server closes after the messages
@@ -253,8 +255,8 @@ Fields that are not part of the current schema are ignored on load and not writt
 save. The loader also reads schema 1 (no `schemaVersion`; players, host, pause and ruleset stored
 twice). The storage keys of the other subsystems are in [room.md](room.md#storage).
 
-The restore policy is explicit: humans start disconnected (no socket survived the restart) and an
-active game pauses for them; bots stay connected with their difficulty.
+Humans start disconnected unless a surviving socket restores their seat before recovery
+(see [room lifecycle](room.md)). An active game pauses for missing players. Bots keep their difficulty.
 
 ## Adding things
 
