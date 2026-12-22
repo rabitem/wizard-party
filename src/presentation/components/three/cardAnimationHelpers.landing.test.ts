@@ -1,3 +1,4 @@
+import { DEFAULT_THRESHOLDS } from 'three-motion-audit';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { PLAY_ANIMATION, TABLE_SURFACE } from '../../config/physics.config';
@@ -68,6 +69,18 @@ describe('landing touchdown', () => {
 
     expect(beforeTouchdown.y).toBeGreaterThan(rest.y + 0.01);
     expect(afterTouchdown.y).toBeGreaterThan(rest.y);
+  });
+
+  it('keeps a strong opponent throw within the motion budget across touchdown at 60 Hz', () => {
+    const opponent = cases.find(({ isLocalPlayer }) => !isLocalPlayer)!;
+    const impact = PLAY_ANIMATION.BOUNCE_START;
+    // A 44-frame throw puts the impact exactly on a sampled frame, maximising the velocity change.
+    const step = 1 / 44;
+    const incoming = positionAt(impact, opponent).sub(positionAt(impact - step, opponent));
+    const outgoing = positionAt(impact + step, opponent).sub(positionAt(impact, opponent));
+    const acceleration = outgoing.sub(incoming).length() * 60 ** 2;
+
+    expect(acceleration).toBeLessThanOrEqual(DEFAULT_THRESHOLDS.maxAcceleration);
   });
 
   it('levels the descent tilt by touchdown instead of snapping it away on impact', () => {
