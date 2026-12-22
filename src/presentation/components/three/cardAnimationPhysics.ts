@@ -18,8 +18,8 @@ export function calculateFlipProgress(rawProgress: number, isLocalPlayer: boolea
 }
 
 /**
- * Calculate the parabolic arc height during flight.
- * Uses true parabolic physics with separate rise and fall phases.
+ * Calculate the height above the direct path from the hand to the felt.
+ * The parabolic rise and cubic descent meet with zero vertical speed at the peak.
  */
 export function calculateArcHeight(
   rawProgress: number,
@@ -37,7 +37,8 @@ export function calculateArcHeight(
     return peakHeight * (2 * t - t * t);
   }
   const fallTime = (rawProgress - peakTime) / (1 - peakTime);
-  return peakHeight * (1 - fallTime * fallTime);
+  // Ease into contact so the bounce does not reverse a full-speed descent in one frame.
+  return peakHeight * (1 - fallTime * fallTime * (3 - 2 * fallTime));
 }
 
 /**

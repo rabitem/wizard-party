@@ -18,7 +18,7 @@ export const PLAY_ANIMATION = {
   SPEED_DURATION_REDUCTION_PER_UNIT: 0.012,
   SPEED_DURATION_MAX_REDUCTION: 0.1,
 
-  // Arc physics (parabolic)
+  // Arc physics (parabolic rise, eased descent)
   PEAK_HEIGHT_LOCAL: 0.7,          // How high local cards arc
   PEAK_HEIGHT_OPPONENT: 1.2,       // Opponents arc higher
   PEAK_TIME: 0.4,                  // When peak height is reached
