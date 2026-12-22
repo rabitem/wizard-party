@@ -72,7 +72,8 @@ describe('landing touchdown', () => {
   });
 
   it('keeps a strong opponent throw within the motion budget across touchdown at 60 Hz', () => {
-    const opponent = cases.find(({ isLocalPlayer }) => !isLocalPlayer)!;
+    const opponent = cases.find(({ isLocalPlayer }) => !isLocalPlayer);
+    if (!opponent) throw new Error('Missing opponent throw fixture');
     const impact = PLAY_ANIMATION.BOUNCE_START;
     // A 44-frame throw puts the impact exactly on a sampled frame, maximising the velocity change.
     const step = 1 / 44;
