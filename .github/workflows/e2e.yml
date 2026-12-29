@@ -9,8 +9,8 @@ name: Browser suites
 #
 # - Pull requests labelled `e2e`: Chromium and one touch phone, each in sixteen shards.
 # - Manual dispatch: every project in two shards (inputs: grep, update_snapshots), or the weekly
-#   scope in four shards with full_matrix.
-# - Weekly: every project in four shards, with E2E_FULL_MATRIX=1 (every table size, every viewport,
+#   scope with full_matrix.
+# - Weekly: every project, with E2E_FULL_MATRIX=1 (every table size, every viewport,
 #   every pair of settings).
 #
 # The app is built once (job `build`) and every project job downloads that build, so a run costs one
@@ -36,7 +36,7 @@ on:
         required: false
         default: false
       full_matrix:
-        description: 'Run the weekly scope (E2E_FULL_MATRIX=1: every table size, viewport and settings pair) in four shards'
+        description: 'Run the weekly scope (E2E_FULL_MATRIX=1: every table size, viewport and settings pair)'
         type: boolean
         required: false
         default: false
@@ -88,8 +88,14 @@ jobs:
               elif test("firefox") then "firefox"
               elif test("^(webkit|iphone|ipad)|-(webkit|iphone)$") then "webkit"
               else "chromium" end;
-            [ $projects[] as $project | range(1; $shards + 1) as $shard
-              | { project: $project, engine: ($project | engine), shard: $shard, shards: $shards } ]')
+            # Software rendering can exhaust the weekly time limit on Chromium and tablet projects.
+            def parts:
+              if $shards == 4 and (startswith("golden-path") | not)
+                 and ((engine == "chromium") or (engine == "chrome") or (engine == "msedge")
+                      or startswith("ipad") or . == "settings-matrix-webkit")
+              then 8 else $shards end;
+            [ $projects[] as $project | ($project | parts) as $count | range(1; $count + 1) as $shard
+              | { project: $project, engine: ($project | engine), shard: $shard, shards: $count } ]')
           echo "include=$include" >> "$GITHUB_OUTPUT"
 
   build:

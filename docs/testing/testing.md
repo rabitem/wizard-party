@@ -203,10 +203,11 @@ artifact (`e2e-report/`, `e2e-results/`).
   cases run independently per table theme, so the shards distribute those long scenarios too.
 - **Weekly run.** Sunday 03:00 UTC, every project (desktop engines, branded Chrome and Edge,
   devices, both matrices on every engine, the golden path on every engine and both phones) with
-  `E2E_FULL_MATRIX=1`, each project split into four shards.
+  `E2E_FULL_MATRIX=1`, with eight shards for Chromium-based projects, iPads and the WebKit
+  settings matrix. Other projects and all golden paths use four shards.
 - **Manual dispatch.** The same projects in two shards each, without `E2E_FULL_MATRIX`. The inputs
   are `grep` (Playwright `--grep`), `update_snapshots` (see [Visual baselines](#visual-baselines))
-  and `full_matrix`, which runs the weekly scope (`E2E_FULL_MATRIX=1`, four shards) on demand.
+  and `full_matrix`, which runs the weekly scope (`E2E_FULL_MATRIX=1`) on demand.
 
 A `plan` job lists the jobs, one per project and shard with the engine to install. A `build` job
 runs `npm run e2e:build` once and uploads `.next` as the `e2e-build` artifact; every project job
