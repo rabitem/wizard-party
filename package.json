@@ -28,7 +28,7 @@
     "e2e:perf": "playwright test e2e/performance.spec.ts --project=chromium --project=firefox --project=webkit --project=edge"
   },
   "dependencies": {
-    "@better-auth/passkey": "^1.7.30",
+    "@better-auth/passkey": "^1.7.32",
     "@fontsource-variable/inter": "^5.3.2",
     "@neondatabase/serverless": "^1.2.2",
     "@react-three/drei": "^10.7.9",
@@ -38,10 +38,10 @@
     "@upstash/redis": "^1.41.1",
     "@vercel/analytics": "^2.0.1",
     "@vercel/blob": "^3.0.1",
-    "@vercel/functions": "^4.0.4",
+    "@vercel/functions": "^4.0.8",
     "@vercel/speed-insights": "^2.1.1",
     "better-auth": "^1.7.14",
-    "lucide-react": "^1.94.0",
+    "lucide-react": "^1.96.0",
     "motion": "^15.0.3",
     "next": "^16.5.3",
     "partyserver": "^0.5.10",
@@ -52,7 +52,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "server-only": "^0.0.1",
-    "three": "^0.187.0",
+    "three": "^0.188.0",
     "troika-three-text": "^0.54.0",
     "uuid": "^14.0.3",
     "web-vitals": "^6.2.3",
@@ -68,19 +68,19 @@
     "node": "^22.13.0 || ^24.0.0 || ^26.0.0"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261216.1",
+    "@cloudflare/workers-types": "^5.20261223.1",
     "@gltf-transform/core": "^4.5.1",
     "@gltf-transform/extensions": "^4.5.1",
     "@gltf-transform/functions": "^4.5.1",
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@types/three": "^0.187.0",
+    "@types/three": "^0.188.0",
     "@vitest/coverage-v8": "^5.1.2",
-    "baseline-browser-mapping": "^2.11.44",
+    "baseline-browser-mapping": "^2.11.46",
     "concurrently": "^10.1.0",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
@@ -92,7 +92,7 @@
     "three-motion-audit": "^0.1.1",
     "typescript": "npm:@typescript/typescript6@^6.0.3",
     "vitest": "^5.0.5",
-    "wrangler": "^4.175.0"
+    "wrangler": "^4.177.0"
   },
   "type": "module"
 }
